@@ -18,7 +18,33 @@ type MemberInviteEventProperties = {
     hasProjectRole: boolean;
     source: MemberInviteSource;
   };
+  "members:invite_accepted": {
+    orgRole: Role;
+    hasProjectRole: boolean;
+    daysSinceInvite: number;
+  };
+  "members:invite_revoked": {
+    orgRole: Role;
+    hasProjectRole: boolean;
+    daysSinceInvite: number;
+  };
 };
+
+type RecordedInvitation = {
+  orgRole: Role;
+  projectRole: Role | null;
+  createdAt: Date;
+};
+
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const describeInvitation = (invitation: RecordedInvitation, now: number) => ({
+  orgRole: invitation.orgRole,
+  hasProjectRole: invitation.projectRole !== null,
+  daysSinceInvite: Math.floor(
+    (now - invitation.createdAt.getTime()) / MILLISECONDS_PER_DAY,
+  ),
+});
 
 function captureMemberInviteEvent<
   Event extends keyof MemberInviteEventProperties,
@@ -43,4 +69,42 @@ export function captureInviteCreated(
   properties: MemberInviteEventProperties["members:invite_created"],
 ) {
   captureMemberInviteEvent(inviterUserId, "members:invite_created", properties);
+}
+
+/**
+ * Records each invitation a new user accepted, in production Cloud regions.
+ * Never throws or waits.
+ */
+export function captureInvitationsAccepted(
+  userId: string,
+  invitations: RecordedInvitation[],
+) {
+  const now = Date.now();
+  // Sign-up goes on (SFDC sync next) even if a row can't be read.
+  try {
+    for (const invitation of invitations) {
+      captureMemberInviteEvent(
+        userId,
+        "members:invite_accepted",
+        describeInvitation(invitation, now),
+      );
+    }
+  } catch {}
+}
+
+/**
+ * Records a pending invitation deleted by `revokerUserId`, in production Cloud
+ * regions. Never throws or waits.
+ */
+export function captureInviteRevoked(
+  revokerUserId: string,
+  invitation: RecordedInvitation,
+) {
+  try {
+    captureMemberInviteEvent(
+      revokerUserId,
+      "members:invite_revoked",
+      describeInvitation(invitation, Date.now()),
+    );
+  } catch {}
 }

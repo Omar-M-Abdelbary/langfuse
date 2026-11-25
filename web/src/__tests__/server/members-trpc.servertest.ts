@@ -11,6 +11,7 @@ import { Role, type Plan, entitlementAccess } from "@langfuse/shared";
 import { createApiKey } from "@langfuse/shared/src/server";
 import { OrganizationId, SystemRoleId, UserId } from "@langfuse/shared/rbac";
 import { env } from "@/src/env.mjs";
+import { createProjectMembershipsOnSignup } from "@/src/features/auth/lib/createProjectMembershipsOnSignup";
 import { MAX_MEMBER_INVITES_PER_REQUEST } from "@/src/features/rbac/constants/memberInvites";
 
 import { v4 as uuidv4 } from "uuid";
@@ -596,6 +597,84 @@ describe("membersRouter.create - server events", () => {
         distinctId: ownerUser.id,
         event: "members:invite_created",
         properties: { kind: "direct_membership", ...properties },
+      },
+    ]);
+  });
+
+  it("records each invitation a new user accepts", async () => {
+    const email = `accept-${uuidv4().substring(0, 8)}@test.com`;
+    const first = await prepare("cloud:team");
+    await first.caller.members.create({
+      orgId: first.org.id,
+      emails: [email],
+      orgRole: Role.MEMBER,
+    });
+    const second = await prepare("cloud:team");
+    await second.caller.members.create({
+      orgId: second.org.id,
+      emails: [email],
+      orgRole: Role.NONE,
+      projectId: second.project.id,
+      projectRole: Role.VIEWER,
+    });
+    const user = await prisma.user.create({
+      data: { id: uuidv4(), email, name: "Invited User" },
+    });
+
+    await createProjectMembershipsOnSignup(user);
+
+    const accepted = capturedEvents("members:invite_accepted");
+    expect(accepted).toHaveLength(2);
+    expect(accepted).toEqual(
+      expect.arrayContaining([
+        {
+          distinctId: user.id,
+          event: "members:invite_accepted",
+          properties: {
+            orgRole: Role.MEMBER,
+            hasProjectRole: false,
+            daysSinceInvite: 0,
+          },
+        },
+        {
+          distinctId: user.id,
+          event: "members:invite_accepted",
+          properties: {
+            orgRole: Role.NONE,
+            hasProjectRole: true,
+            daysSinceInvite: 0,
+          },
+        },
+      ]),
+    );
+  });
+
+  it("records a pending invitation an admin revokes", async () => {
+    const { org, caller, ownerUser } = await prepare("cloud:team");
+    const email = `revoke-${uuidv4().substring(0, 8)}@test.com`;
+    await caller.members.create({
+      orgId: org.id,
+      emails: [email],
+      orgRole: Role.VIEWER,
+    });
+    const invitation = await prisma.membershipInvitation.findFirstOrThrow({
+      where: { orgId: org.id, email },
+    });
+
+    await caller.members.deleteInvite({
+      orgId: org.id,
+      inviteId: invitation.id,
+    });
+
+    expect(capturedEvents("members:invite_revoked")).toEqual([
+      {
+        distinctId: ownerUser.id,
+        event: "members:invite_revoked",
+        properties: {
+          orgRole: Role.VIEWER,
+          hasProjectRole: false,
+          daysSinceInvite: 0,
+        },
       },
     ]);
   });
