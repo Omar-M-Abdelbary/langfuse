@@ -1,3 +1,4 @@
+import { env } from "@/src/env.mjs";
 import {
   entitlementAccess,
   type EntitlementLimits,
@@ -17,9 +18,11 @@ export const usePlan = (): Plan | undefined => {
   const projectId = router.query.projectId;
   const organizationId = router.query.organizationId;
 
-  // if on a self-hosted instance with an active license, get the plan of the self-hosted instance
-  const selfHostedInstancePlan =
-    session.data?.environment.selfHostedInstancePlan;
+  // if on a self-hosted instance with an active license, get the plan of the self-hosted instance.
+  // On a Cloud region the organization's plan decides, as on the server, even with a license key set.
+  const selfHostedInstancePlan = env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION
+    ? undefined
+    : session.data?.environment.selfHostedInstancePlan;
   if (selfHostedInstancePlan) return selfHostedInstancePlan;
 
   // if on an organization page, get the plan of the organization
