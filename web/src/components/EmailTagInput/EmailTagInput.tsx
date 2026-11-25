@@ -16,7 +16,7 @@ import { appendEmails } from "@/src/components/EmailTagInput/fns/emailText";
 import { takeAddresses } from "@/src/components/EmailTagInput/fns/takeAddresses";
 import { isEmail } from "@/src/components/EmailTagInput/fns/isEmail";
 
-type EmailTagAppearance = Pick<
+export type EmailTagAppearance = Pick<
   ComponentProps<typeof Tag>,
   "text" | "secondaryText" | "icon" | "status"
 >;

@@ -601,6 +601,41 @@ describe("membersRouter.create - server events", () => {
     ]);
   });
 
+  it("records an AI Gateway invitation with its source", async () => {
+    const { org, caller, ownerUser } = await prepare("cloud:team");
+    const originalAllowlist = [
+      ...env.LANGFUSE_AI_GATEWAY_ORGANIZATION_ID_ALLOWLIST,
+    ];
+    env.LANGFUSE_AI_GATEWAY_ORGANIZATION_ID_ALLOWLIST.push(org.id);
+
+    try {
+      await caller.aiGateway.inviteTeam({
+        orgId: org.id,
+        emails: [`gateway-${uuidv4().substring(0, 8)}@test.com`],
+        notifyMembers: false,
+      });
+    } finally {
+      env.LANGFUSE_AI_GATEWAY_ORGANIZATION_ID_ALLOWLIST.splice(
+        0,
+        env.LANGFUSE_AI_GATEWAY_ORGANIZATION_ID_ALLOWLIST.length,
+        ...originalAllowlist,
+      );
+    }
+
+    expect(capturedEvents("members:invite_created")).toEqual([
+      {
+        distinctId: ownerUser.id,
+        event: "members:invite_created",
+        properties: {
+          kind: "invitation",
+          orgRole: Role.AI_GATEWAY,
+          hasProjectRole: false,
+          source: "ai_gateway",
+        },
+      },
+    ]);
+  });
+
   it("records each invitation a new user accepts", async () => {
     const email = `accept-${uuidv4().substring(0, 8)}@test.com`;
     const first = await prepare("cloud:team");
