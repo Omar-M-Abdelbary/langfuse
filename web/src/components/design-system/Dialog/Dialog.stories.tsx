@@ -366,3 +366,38 @@ export const Description = meta.story({
     ).toHaveAccessibleDescription("They get an email to join Acme.");
   },
 });
+
+export const ReturnsFocus = meta.story({
+  name: "(Test) Returns the focus to the opener on close",
+  render: () => (
+    <DialogController
+      renderDialog={() => (
+        <Dialog
+          title="Import prompts"
+          actions={[{ label: "Continue", onClick: fn() }]}
+        >
+          <Dialog.Body>
+            {/* An autofocused field takes the focus before the dialog's own autofocus runs. */}
+            <input aria-label="Prompt name" autoFocus />
+          </Dialog.Body>
+        </Dialog>
+      )}
+    >
+      {({ openDialog }) => (
+        <button type="button" onClick={() => openDialog()}>
+          Open dialog
+        </button>
+      )}
+    </DialogController>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const opener = canvas.getByRole("button", { name: "Open dialog" });
+
+    await userEvent.click(opener);
+    await userEvent.click(await body.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(opener).toHaveFocus());
+  },
+});

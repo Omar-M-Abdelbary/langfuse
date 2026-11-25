@@ -100,6 +100,11 @@ function DialogRoot({
   const isCloseOnly =
     !hideCloseButton && !hasActions && closeLabel !== undefined;
   const actionButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  // Without a Radix trigger, focus would go to the body on close. The opener is read on first
+  // render, before an autofocused field takes focus; DialogController remounts on every open.
+  const [opener] = React.useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
 
   return (
     <DialogPrimitive.Portal container={container}>
@@ -150,6 +155,11 @@ function DialogRoot({
           }
 
           closeButtonRef.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!(opener instanceof HTMLElement) || !opener.isConnected) return;
+          event.preventDefault();
+          opener.focus();
         }}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
