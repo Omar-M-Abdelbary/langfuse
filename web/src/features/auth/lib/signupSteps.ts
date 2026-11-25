@@ -1,7 +1,7 @@
 import { env } from "@/src/env.mjs";
 import { logger } from "@langfuse/shared/src/server";
 import { getServerPosthog } from "@/src/features/posthog-analytics/ServerPosthog";
-import { isProductionCloudRegion } from "@/src/features/auth/lib/createProjectMembershipsOnSignup";
+import { isProductionCloudRegion } from "@/src/features/auth/lib/isProductionCloudRegion";
 import type { EmailCodeCheck } from "@/src/features/auth-credentials/lib/credentialsServerUtils";
 
 type SignupStepProperties = {

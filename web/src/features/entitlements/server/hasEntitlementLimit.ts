@@ -99,6 +99,16 @@ const isWithinEntitlementLimit = (
   return p.currentUsage < limit;
 };
 
+/** A FORBIDDEN that callers can tell apart from an access check's. */
+export class EntitlementLimitExceededError extends TRPCError {
+  readonly entitlementLimit: EntitlementLimit;
+
+  constructor(entitlementLimit: EntitlementLimit, message: string) {
+    super({ code: "FORBIDDEN", message });
+    this.entitlementLimit = entitlementLimit;
+  }
+}
+
 /**
  * Throws if usage exceeds the entitlement limit
  */
@@ -107,13 +117,12 @@ export const throwIfExceedsLimit = (
 ) => {
   if (!isWithinEntitlementLimit(p)) {
     const limit = hasEntitlementLimit(p);
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message:
-        p.entitlementLimit === "organization-member-count" &&
+    throw new EntitlementLimitExceededError(
+      p.entitlementLimit,
+      p.entitlementLimit === "organization-member-count" &&
         typeof limit === "number"
-          ? organizationMemberLimitMessage(p.currentUsage, limit)
-          : `Usage (${p.currentUsage}) exceeds the limit (${limit}) for entitlement: ${p.entitlementLimit}`,
-    });
+        ? organizationMemberLimitMessage(p.currentUsage, limit)
+        : `Usage (${p.currentUsage}) exceeds the limit (${limit}) for entitlement: ${p.entitlementLimit}`,
+    );
   }
 };
