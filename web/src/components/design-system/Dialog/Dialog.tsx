@@ -58,6 +58,8 @@ type DialogProps = {
   stopPropagationOnEnterSpace?: boolean;
   size?: VariantProps<typeof dialogContentVariants>["size"];
   title: string;
+  /** One line under the title; it becomes the dialog's accessible description. */
+  description?: string;
 } & (
   | { children?: React.ReactNode; text?: never }
   | { children?: never; text: string }
@@ -78,6 +80,7 @@ function DialogRoot({
   size,
   text,
   title,
+  description,
 }: DialogProps) {
   const container = useLayerContainer("modal");
   const [popoverContainer, setPopoverContainer] =
@@ -108,7 +111,7 @@ function DialogRoot({
         onClick={(event) => event.stopPropagation()}
       />
       <DialogPrimitive.Content
-        aria-describedby={undefined}
+        {...(!description && { "aria-describedby": undefined })}
         className={cn(
           motionStyles.content,
           dialogContentVariants({ size }),
@@ -185,6 +188,11 @@ function DialogRoot({
                 </DialogPrimitive.Close>
               )}
             </div>
+            {description ? (
+              <DialogPrimitive.Description className="text-muted-foreground text-sm">
+                {description}
+              </DialogPrimitive.Description>
+            ) : null}
           </header>
           <PopoverLayerProvider container={popoverContainer}>
             {text !== undefined ? <DialogBody>{text}</DialogBody> : children}

@@ -334,3 +334,35 @@ export const ScrollableBodyKeepsControlsAboveFooter = meta.story({
     await expect(lowerControl).toHaveFocus();
   },
 });
+
+export const Description = meta.story({
+  name: "(Test) Description",
+  render: () => (
+    <DialogController
+      renderDialog={() => (
+        <Dialog
+          title="Invite your team"
+          description="They get an email to join Acme."
+          text="Dialog body content."
+          actions={[{ label: "Continue", onClick: fn() }]}
+        />
+      )}
+    >
+      {({ openDialog }) => (
+        <button type="button" onClick={() => openDialog()}>
+          Open dialog
+        </button>
+      )}
+    </DialogController>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Open dialog" }));
+
+    await expect(
+      await body.findByRole("dialog", { name: "Invite your team" }),
+    ).toHaveAccessibleDescription("They get an email to join Acme.");
+  },
+});
