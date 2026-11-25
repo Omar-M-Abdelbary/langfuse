@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type z } from "zod";
 import { type CommentObjectType, CreateCommentData } from "@langfuse/shared";
+import { Button as DesignSystemButton } from "@/src/components/design-system/Button/Button";
 import { Button } from "@/src/components/ui/button";
 import {
   Form,
@@ -17,6 +18,7 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/src/components/ui/popover";
+import { CreateProjectMemberDialogController } from "@/src/features/rbac/components/CreateProjectMemberDialogController";
 import { useHasProjectAccess } from "@/src/features/rbac/utils/checkProjectAccess";
 import { api } from "@/src/utils/api";
 import { CommentEditor, type CommentEditorHandle } from "./CommentEditor";
@@ -160,89 +162,108 @@ export function CommentComposer({
     return false;
   }
 
+  // The invite dialog renders beside the form, so its submit never reaches the comment's.
   return (
-    <Form {...form}>
-      <form
-        ref={attachForm}
-        inert={!isActive}
-        className="flex min-w-0 flex-col gap-3"
-        onSubmit={form.handleSubmit(submit)}
-      >
-        {pendingSelection && (
-          <p className="text-muted-foreground text-xs">
-            Commenting on selected {pendingSelection.dataField} text
-          </p>
-        )}
-        <FormField
-          control={form.control}
-          name="content"
-          render={({ field }) => (
-            <FormItem>
-              <FormControl>
-                <CommentEditor
-                  ref={editorRef}
-                  value={field.value}
-                  onChange={(value) => {
-                    field.onChange(value);
-                    onDraftChange?.(value.trim().length > 0);
-                  }}
-                  onCursorChange={(position) =>
-                    mentions.updateQuery(form.getValues("content"), position)
-                  }
-                  onKeyDown={handleKeyDown}
-                  disabled={createComment.isPending}
-                  autoFocus={isActive}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <Popover
-          open={isActive && mentions.showDropdown}
-          onOpenChange={(open) => {
-            if (!open) mentions.closeDropdown();
-          }}
-        >
-          <PopoverAnchor virtualRef={{ current: cursorAnchor }} />
-          <PopoverContent
-            portalContainer={portalContainer}
-            align="start"
-            sideOffset={6}
-            className="w-72 min-w-0 p-1"
-            updatePositionStrategy="always"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
+    <CreateProjectMemberDialogController surface="comments">
+      {({ hasAccess: canInvite, openDialog: openInviteDialog }) => (
+        <Form {...form}>
+          <form
+            ref={attachForm}
+            inert={!isActive}
+            className="flex min-w-0 flex-col gap-3"
+            onSubmit={form.handleSubmit(submit)}
           >
-            <MentionAutocomplete
-              users={mentions.users}
-              isLoading={mentions.isLoading}
-              selectedIndex={mentions.selectedIndex}
-              onSelect={insertMention}
-              onSelectedIndexChange={mentions.setSelectedIndex}
+            {pendingSelection && (
+              <p className="text-muted-foreground text-xs">
+                Commenting on selected {pendingSelection.dataField} text
+              </p>
+            )}
+            <FormField
+              control={form.control}
+              name="content"
+              render={({ field }) => (
+                <FormItem>
+                  <FormControl>
+                    <CommentEditor
+                      ref={editorRef}
+                      value={field.value}
+                      onChange={(value) => {
+                        field.onChange(value);
+                        onDraftChange?.(value.trim().length > 0);
+                      }}
+                      onCursorChange={(position) =>
+                        mentions.updateQuery(
+                          form.getValues("content"),
+                          position,
+                        )
+                      }
+                      onKeyDown={handleKeyDown}
+                      disabled={createComment.isPending}
+                      autoFocus={isActive}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </PopoverContent>
-        </Popover>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-muted-foreground text-xs">
-            {hasMembersReadAccess
-              ? "Markdown and @mentions supported"
-              : "Markdown supported"}
-          </p>
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="text-muted-foreground hidden sm:inline-flex">
-              <KeyboardShortcut keys={["Mod", "Enter"]} />
-            </span>
-            <Button
-              type="submit"
-              loading={createComment.isPending}
-              disabled={!form.watch("content").trim()}
+            <Popover
+              open={isActive && mentions.showDropdown}
+              onOpenChange={(open) => {
+                if (!open) mentions.closeDropdown();
+              }}
             >
-              Comment
-            </Button>
-          </div>
-        </div>
-      </form>
-    </Form>
+              <PopoverAnchor virtualRef={{ current: cursorAnchor }} />
+              <PopoverContent
+                portalContainer={portalContainer}
+                align="start"
+                sideOffset={6}
+                className="w-72 min-w-0 p-1"
+                updatePositionStrategy="always"
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => event.preventDefault()}
+              >
+                <MentionAutocomplete
+                  users={mentions.users}
+                  isLoading={mentions.isLoading}
+                  selectedIndex={mentions.selectedIndex}
+                  onSelect={insertMention}
+                  onSelectedIndexChange={mentions.setSelectedIndex}
+                />
+              </PopoverContent>
+            </Popover>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <p className="text-muted-foreground text-xs">
+                  {hasMembersReadAccess
+                    ? "Markdown and @mentions supported"
+                    : "Markdown supported"}
+                </p>
+                {canInvite && (
+                  <DesignSystemButton
+                    type="button"
+                    variant="text"
+                    size="sm"
+                    text="Invite teammates"
+                    onClick={openInviteDialog}
+                  />
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="text-muted-foreground hidden sm:inline-flex">
+                  <KeyboardShortcut keys={["Mod", "Enter"]} />
+                </span>
+                <Button
+                  type="submit"
+                  loading={createComment.isPending}
+                  disabled={!form.watch("content").trim()}
+                >
+                  Comment
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Form>
+      )}
+    </CreateProjectMemberDialogController>
   );
 }

@@ -11,6 +11,7 @@ import {
   type AnnotationQueueSetupDirtyFields,
 } from "./AnnotationQueueSetupForm";
 import { QueueScoreConfigFields } from "./QueueScoreConfigFields";
+import { CreateProjectMemberDialogController } from "@/src/features/rbac/components/CreateProjectMemberDialogController";
 import { UserAssignmentSection } from "./UserAssignmentSection";
 import { useQueueUserAssignments } from "../hooks/useQueueUserAssignments";
 import { ConnectedAnnotationQueueSessionViewSettings } from "./ConnectedAnnotationQueueSessionViewSettings";
@@ -95,78 +96,84 @@ export function ConnectedAnnotationQueueSetupController({
       />,
     );
   }
+  // The invite dialog renders beside the setup form, so its submit never reaches the queue's.
   return (
-    <AnnotationQueueSetupForm
-      initialValues={{
-        name: queue.data.name ?? "",
-        description: queue.data.description ?? "",
-        scoreConfigIds: queue.data.scoreConfigs.map((config) => config.id),
-        newAssignmentUserIds: [],
-        sessionViewId: queue.data.sessionViewId ?? null,
-      }}
-      queueNames={(queues.data ?? [])
-        .filter((candidate) => candidate.id !== queueId)
-        .map((candidate) => candidate.name)}
-      canEdit={canEdit}
-      isSubmitting={update.isPending || assign.isPending}
-      hasAssignments={hasAssignments}
-      renderLayout={renderLayout}
-      renderSessionViewSettings={({ value, onChange, disabled }) => (
-        <ConnectedAnnotationQueueSessionViewSettings
-          projectId={projectId}
-          value={value ?? null}
-          onChange={onChange}
-          disabled={disabled}
-        >
-          {(settings) =>
-            settings && (
-              <AnnotationQueueSessionViewSettings
-                {...settings}
-                disabled={disabled}
-              />
-            )
+    <CreateProjectMemberDialogController surface="annotation_queue_assignment">
+      {({ hasAccess: canInvite, openDialog: openInviteDialog }) => (
+        <AnnotationQueueSetupForm
+          initialValues={{
+            name: queue.data.name ?? "",
+            description: queue.data.description ?? "",
+            scoreConfigIds: queue.data.scoreConfigs.map((config) => config.id),
+            newAssignmentUserIds: [],
+            sessionViewId: queue.data.sessionViewId ?? null,
+          }}
+          queueNames={(queues.data ?? [])
+            .filter((candidate) => candidate.id !== queueId)
+            .map((candidate) => candidate.name)}
+          canEdit={canEdit}
+          isSubmitting={update.isPending || assign.isPending}
+          hasAssignments={hasAssignments}
+          renderLayout={renderLayout}
+          renderSessionViewSettings={({ value, onChange, disabled }) => (
+            <ConnectedAnnotationQueueSessionViewSettings
+              projectId={projectId}
+              value={value ?? null}
+              onChange={onChange}
+              disabled={disabled}
+            >
+              {(settings) =>
+                settings && (
+                  <AnnotationQueueSessionViewSettings
+                    {...settings}
+                    disabled={disabled}
+                  />
+                )
+              }
+            </ConnectedAnnotationQueueSessionViewSettings>
+          )}
+          onSubmit={(values, dirty) =>
+            saveQueueSetup({
+              projectId,
+              queueId,
+              values,
+              dirty,
+              updateQueue: update.mutateAsync,
+              assignUsers: assign.mutateAsync,
+              onSaved: async () => {
+                await Promise.all([
+                  utils.annotationQueues.invalidate(),
+                  utils.annotationQueueAssignments.invalidate(),
+                ]);
+                if (dirty.scoreConfigIds)
+                  capture("annotation_queues:score_configs_saved", {
+                    scoreConfigCount: values.scoreConfigIds.length,
+                  });
+              },
+            })
           }
-        </ConnectedAnnotationQueueSessionViewSettings>
+          renderAssignments={({ value, onChange }) => (
+            <UserAssignmentSection
+              {...userAssignments}
+              onInvite={canInvite ? openInviteDialog : undefined}
+              selectedUserIds={value}
+              onChange={onChange}
+            />
+          )}
+        >
+          {({ value, onChange, disabled }) => (
+            <QueueScoreConfigFields
+              projectId={projectId}
+              configs={configs.data?.configs ?? []}
+              value={value}
+              onChange={onChange}
+              disabled={disabled}
+              warnOnRemoval={items.data?.totalItems !== 0}
+            />
+          )}
+        </AnnotationQueueSetupForm>
       )}
-      onSubmit={(values, dirty) =>
-        saveQueueSetup({
-          projectId,
-          queueId,
-          values,
-          dirty,
-          updateQueue: update.mutateAsync,
-          assignUsers: assign.mutateAsync,
-          onSaved: async () => {
-            await Promise.all([
-              utils.annotationQueues.invalidate(),
-              utils.annotationQueueAssignments.invalidate(),
-            ]);
-            if (dirty.scoreConfigIds)
-              capture("annotation_queues:score_configs_saved", {
-                scoreConfigCount: values.scoreConfigIds.length,
-              });
-          },
-        })
-      }
-      renderAssignments={({ value, onChange }) => (
-        <UserAssignmentSection
-          {...userAssignments}
-          selectedUserIds={value}
-          onChange={onChange}
-        />
-      )}
-    >
-      {({ value, onChange, disabled }) => (
-        <QueueScoreConfigFields
-          projectId={projectId}
-          configs={configs.data?.configs ?? []}
-          value={value}
-          onChange={onChange}
-          disabled={disabled}
-          warnOnRemoval={items.data?.totalItems !== 0}
-        />
-      )}
-    </AnnotationQueueSetupForm>
+    </CreateProjectMemberDialogController>
   );
 }
 

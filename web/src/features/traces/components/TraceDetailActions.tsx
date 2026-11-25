@@ -1,10 +1,17 @@
-import { Download, FileText, MoreVertical, TrashIcon } from "@langfuse/icons";
+import {
+  Download,
+  FileText,
+  MoreVertical,
+  TrashIcon,
+  UserPlus,
+} from "@langfuse/icons";
 import type { EntityDetailHeaderAction } from "@/src/components/ObservabilityEntityDetailHeader/ObservabilityEntityDetailHeader";
 import type { DropdownMenuItemDefinition } from "@/src/components/design-system/DropdownMenu/DropdownMenu";
 import { useShareMenuItems } from "@/src/components/useShareMenuItems";
 import { FeatureReleaseStatus } from "@/src/components/design-system/FeatureReleaseStatus/FeatureReleaseStatus";
 import { ConnectedDetailHeaderActionsMenuController } from "@/src/features/traces/components/ConnectedDetailHeaderActionsMenuController";
 import { DeleteTraceDialogController } from "@/src/features/traces/components/DeleteTraceDialogController";
+import { CreateProjectMemberDialogController } from "@/src/features/rbac/components/CreateProjectMemberDialogController";
 import { TopicsTranscriptDialogController } from "@/src/features/traces/components/TopicsTranscriptDialogController";
 import { TraceTranscriptDialogController } from "@/src/features/traces/components/TraceTranscriptDialogController";
 import { useDownloadTraceAsJson } from "@/src/features/traces/hooks/useDownloadTraceAsJson";
@@ -143,94 +150,110 @@ function LoadedTraceDetailActions({
     traceContext,
   });
   return (
-    <DeleteTraceDialogController
-      projectId={trace.projectId}
-      traceId={trace.id}
-      traceName={trace.name}
-      redirectUrl={deleteRedirectUrl}
-      onAfterDelete={onAfterDelete}
-    >
-      {({ disabled: deleteDisabled, openDialog: openDeleteDialog }) => (
-        <ConnectedDetailHeaderActionsMenuController
-          idItems={[
-            { id: trace.id, name: "trace ID" },
-            ...(trace.name ? [{ id: trace.name, name: "trace name" }] : []),
-          ]}
+    <CreateProjectMemberDialogController surface="trace_share">
+      {({ hasAccess: canInvite, openDialog: openInviteDialog }) => (
+        <DeleteTraceDialogController
           projectId={trace.projectId}
-          renderMenu={(copyItems) => {
-            const items: DropdownMenuItemDefinition[] = [
-              ...shareItems,
-              ...copyItems,
-              ...(onShowTranscript
-                ? [
-                    {
-                      type: "item" as const,
-                      id: "show-trace-transcript",
-                      title: "Show trace transcript",
-                      icon: FileText,
-                      badge: <FeatureReleaseStatus status="internal" />,
-                      onClick: onShowTranscript,
-                    },
-                  ]
-                : []),
-              ...(onShowTopicsTranscript
-                ? [
-                    {
-                      type: "item" as const,
-                      id: "show-topics-transcript",
-                      title: "Show topics transcript",
-                      icon: FileText,
-                      badge: <FeatureReleaseStatus status="internal" />,
-                      onClick: onShowTopicsTranscript,
-                    },
-                  ]
-                : []),
-              { id: "delete-separator", type: "separator" },
-              {
-                type: "item",
-                id: "delete",
-                title: "Delete",
-                icon: TrashIcon,
-                variant: "destructive",
-                disabled: deleteDisabled,
-                onClick: openDeleteDialog,
-              },
-            ];
-            return children(
-              isSessionScope
-                ? sessionActions
-                : [
-                    {
-                      id: "download-json",
-                      type: "button",
-                      label: "Download JSON",
-                      icon: Download,
-                      isLoading: isDownloading,
-                      iconOnly: true,
-                      disabled: isDownloading || isPlaceholderData,
-                      onClick: () => {
-                        handleDownload();
-                      },
-                    },
-                    {
-                      id: JSON.stringify([
-                        "trace-options",
-                        trace.id,
-                        isPlaceholderData,
-                      ]),
-                      type: "dropdown",
-                      label: "More actions",
-                      icon: MoreVertical,
-                      iconOnly: true,
-                      placement: "trailing",
-                      disabled: isPlaceholderData,
-                      items,
-                    },
-                  ],
-            );
-          }}
-        />
+          traceId={trace.id}
+          traceName={trace.name}
+          redirectUrl={deleteRedirectUrl}
+          onAfterDelete={onAfterDelete}
+        >
+          {({ disabled: deleteDisabled, openDialog: openDeleteDialog }) => (
+            <ConnectedDetailHeaderActionsMenuController
+              idItems={[
+                { id: trace.id, name: "trace ID" },
+                ...(trace.name ? [{ id: trace.name, name: "trace name" }] : []),
+              ]}
+              projectId={trace.projectId}
+              renderMenu={(copyItems) => {
+                const items: DropdownMenuItemDefinition[] = [
+                  ...shareItems,
+                  // Next to sharing: a teammate gets an account instead of a public link.
+                  ...(canInvite
+                    ? [
+                        {
+                          type: "item" as const,
+                          id: "invite-teammates",
+                          title: "Invite teammates",
+                          icon: UserPlus,
+                          onClick: openInviteDialog,
+                        },
+                      ]
+                    : []),
+                  ...copyItems,
+                  ...(onShowTranscript
+                    ? [
+                        {
+                          type: "item" as const,
+                          id: "show-trace-transcript",
+                          title: "Show trace transcript",
+                          icon: FileText,
+                          badge: <FeatureReleaseStatus status="internal" />,
+                          onClick: onShowTranscript,
+                        },
+                      ]
+                    : []),
+                  ...(onShowTopicsTranscript
+                    ? [
+                        {
+                          type: "item" as const,
+                          id: "show-topics-transcript",
+                          title: "Show topics transcript",
+                          icon: FileText,
+                          badge: <FeatureReleaseStatus status="internal" />,
+                          onClick: onShowTopicsTranscript,
+                        },
+                      ]
+                    : []),
+                  { id: "delete-separator", type: "separator" },
+                  {
+                    type: "item",
+                    id: "delete",
+                    title: "Delete",
+                    icon: TrashIcon,
+                    variant: "destructive",
+                    disabled: deleteDisabled,
+                    onClick: openDeleteDialog,
+                  },
+                ];
+                return children(
+                  isSessionScope
+                    ? sessionActions
+                    : [
+                        {
+                          id: "download-json",
+                          type: "button",
+                          label: "Download JSON",
+                          icon: Download,
+                          isLoading: isDownloading,
+                          iconOnly: true,
+                          disabled: isDownloading || isPlaceholderData,
+                          onClick: () => {
+                            handleDownload();
+                          },
+                        },
+                        {
+                          id: JSON.stringify([
+                            "trace-options",
+                            trace.id,
+                            isPlaceholderData,
+                          ]),
+                          type: "dropdown",
+                          label: "More actions",
+                          icon: MoreVertical,
+                          iconOnly: true,
+                          placement: "trailing",
+                          disabled: isPlaceholderData,
+                          items,
+                        },
+                      ],
+                );
+              }}
+            />
+          )}
+        </DeleteTraceDialogController>
       )}
-    </DeleteTraceDialogController>
+    </CreateProjectMemberDialogController>
   );
 }
