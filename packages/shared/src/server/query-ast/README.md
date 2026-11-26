@@ -123,6 +123,12 @@ must carry the `.golden.test.ts` suffix to run there.
   column-name string, so the calling query's builder checks the column. Don't
   cast or `@ts-expect-error` a query past the types; add the missing column or
   helper instead.
+- **An array column of a left-joined relation is never NULL.** Kysely types
+  every column on the right of a left join as nullable, but ClickHouse has no
+  `Nullable(Array(…))` and, with the default `join_use_nulls = 0`, fills a
+  row without a match with the column default, `[]`. Pass such a column to an
+  array helper as `eb.ref("s.scores_avg").$notNull()`, not via `ifNull` or a
+  cast.
 - **ClickHouse-only clauses use `$call(helper())`** — not fluent builder
   methods, so they compose inside CTEs, subqueries, and views. See the recipes
   below.
