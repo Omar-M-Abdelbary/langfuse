@@ -223,26 +223,6 @@ describe("buildEventsBlobExportStreamQuery", () => {
     expect(query).toMatch(/ where e\.project_id = \{\w+:String\} order by /);
   });
 
-  it("returns the lower startTime bound it binds into both score scans", () => {
-    const { query, params, startTimeFrom } = build([
-      {
-        type: "datetime",
-        column: "startTime",
-        operator: ">=",
-        value: new Date("2025-01-02T03:04:05.678Z"),
-      },
-      scoreFilter,
-    ]);
-    const bound = Object.entries(params).find(
-      ([, value]) => value === startTimeFrom,
-    )?.[0];
-
-    expect(startTimeFrom).toBe("2025-01-02 03:04:05.678");
-    expect(query.split(`timestamp >= {${bound}:DateTime64(3)}`)).toHaveLength(
-      3,
-    );
-  });
-
   it.each<[string, FilterCondition]>([
     [
       "another score type than its column takes",

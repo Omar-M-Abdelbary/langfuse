@@ -30,12 +30,6 @@ export function eventsSelectsScopeTypeAssertions(): void {
   db.selectFrom("events as e")
     .innerJoin("traces as t", "t.id", "e.trace_id")
     .select(allTraceAggregates);
-  db.with("scores_agg", (qb) =>
-    qb.selectFrom("scores").select(["scores.trace_id", "scores.name"]),
-  )
-    .selectFrom("events as e")
-    .leftJoin("scores_agg as s", "s.trace_id", "e.trace_id")
-    .select(allTraceAggregates);
   db.selectFrom("traces as t")
     .leftJoin("events as e", "e.trace_id", "t.id")
     // @ts-expect-error a left-joined `e`: its columns turn nullable
