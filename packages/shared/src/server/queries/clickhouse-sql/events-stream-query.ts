@@ -5,6 +5,11 @@ import {
   conditionFromFilter,
   fromFilterState,
 } from "../../../query-ast/filterStateCodec";
+import type {
+  PredicateAnd,
+  PredicateCondition,
+  PredicateSearch,
+} from "../../../query-ast/predicate";
 import type { FilterCondition } from "../../../types";
 import { compileClickhouseQuery } from "../../query-ast/compile";
 import { getClickhouseKysely } from "../../query-ast/dialect";
@@ -159,69 +164,96 @@ export const buildEventsBlobExportStreamQuery = ({
     searchQuery,
     searchType,
   });
-  const scoreConditions = scoreConditionsOf(filterGroups);
   const startTimeFrom = startTimeFromOf(startTimeBoundsOf(predicate));
-  const skipScoresDedup = shouldSkipScoresDedup(projectId);
-
-  // The export rows: events with both score aggregates joined.
-  const query = getClickhouseKysely()
-    .with("scores_agg", (qb) =>
-      observationScoresAggregate(qb, startTimeFrom, skipScoresDedup),
-    )
-    .with("trace_scores_agg", (qb) =>
-      traceScoresAggregate(qb, startTimeFrom, skipScoresDedup),
-    )
-    .selectFrom("events as e")
-    // On the trace too, unlike the planner's join on `s.observation_id` alone.
-    .leftJoin("scores_agg as s", (join) =>
-      join
-        .onRef("s.trace_id", "=", "e.trace_id")
-        .onRef("s.observation_id", "=", "e.span_id"),
-    )
-    .leftJoin("trace_scores_agg as ts", (join) =>
-      join
-        .onRef("ts.trace_id", "=", "e.trace_id")
-        .onRef("ts.project_id", "=", "e.project_id"),
-    )
-    .select(eventsRowFieldSelects(eventsFieldSetKeys("export", "metadata")))
-    .select([
-      "e.input as input",
-      "e.output as output",
-      "s.scores_avg as scores_avg",
-      "s.score_categories as score_categories",
-      "s.score_categories_tuples as score_categories_tuples",
-      "ts.scores_avg as trace_scores_avg",
-      "ts.score_categories_tuples as trace_score_categories_tuples",
-    ])
-    .$if(predicate.children.length > 0, (qb) =>
-      qb.where((eb) => lowerEventsPredicate(eb, predicate)),
-    )
-    .$if(scoreConditions.length > 0, (qb) =>
-      qb.where((eb) =>
-        eb.and(
-          scoreConditions.map((condition) =>
-            lowerEventsScoreCondition(eb, condition),
-          ),
-        ),
-      ),
-    )
-    .$if(search !== undefined, (qb) =>
-      qb.where((eb) => lowerEventsSearch(eb, search!)),
-    )
-    .orderBy("e.project_id", "desc")
-    .orderBy((eb) => toStartOfMinute(eb.ref("e.start_time")), "desc")
-    .orderBy("e.start_time", "desc")
-    .$call(
-      limitBy({
-        count: 1,
-        columns: (eb) => [eb.ref("e.span_id"), eb.ref("e.project_id")],
-      }),
-    )
-    .limit(rowLimit);
-
+  const query = blobExportRowsQuery({
+    predicate,
+    search,
+    scoreConditions: scoreConditionsOf(filterGroups),
+    startTimeFrom,
+    skipScoresDedup: shouldSkipScoresDedup(projectId),
+    rowLimit,
+  });
   const { sql, params } = compileClickhouseQuery(query, projectId);
   return { query: sql, params, startTimeFrom };
 };
+
+/**
+ * The export rows, uncompiled: events with both score aggregates joined,
+ * filtered by `predicate`, `scoreConditions` and `search`, newest first, one
+ * row per span, at most `rowLimit`.
+ */
+function blobExportRowsQuery({
+  predicate,
+  search,
+  scoreConditions,
+  startTimeFrom,
+  skipScoresDedup,
+  rowLimit,
+}: {
+  predicate: PredicateAnd;
+  search: PredicateSearch | undefined;
+  scoreConditions: PredicateCondition[];
+  startTimeFrom: string | null;
+  skipScoresDedup: boolean;
+  rowLimit: number;
+}) {
+  return (
+    getClickhouseKysely()
+      .with("scores_agg", (qb) =>
+        observationScoresAggregate(qb, startTimeFrom, skipScoresDedup),
+      )
+      .with("trace_scores_agg", (qb) =>
+        traceScoresAggregate(qb, startTimeFrom, skipScoresDedup),
+      )
+      .selectFrom("events as e")
+      // On the trace too, unlike the planner's join on `s.observation_id` alone.
+      .leftJoin("scores_agg as s", (join) =>
+        join
+          .onRef("s.trace_id", "=", "e.trace_id")
+          .onRef("s.observation_id", "=", "e.span_id"),
+      )
+      .leftJoin("trace_scores_agg as ts", (join) =>
+        join
+          .onRef("ts.trace_id", "=", "e.trace_id")
+          .onRef("ts.project_id", "=", "e.project_id"),
+      )
+      .select(eventsRowFieldSelects(eventsFieldSetKeys("export", "metadata")))
+      .select([
+        "e.input as input",
+        "e.output as output",
+        "s.scores_avg as scores_avg",
+        "s.score_categories as score_categories",
+        "s.score_categories_tuples as score_categories_tuples",
+        "ts.scores_avg as trace_scores_avg",
+        "ts.score_categories_tuples as trace_score_categories_tuples",
+      ])
+      .$if(predicate.children.length > 0, (qb) =>
+        qb.where((eb) => lowerEventsPredicate(eb, predicate)),
+      )
+      .$if(scoreConditions.length > 0, (qb) =>
+        qb.where((eb) =>
+          eb.and(
+            scoreConditions.map((condition) =>
+              lowerEventsScoreCondition(eb, condition),
+            ),
+          ),
+        ),
+      )
+      .$if(search !== undefined, (qb) =>
+        qb.where((eb) => lowerEventsSearch(eb, search!)),
+      )
+      .orderBy("e.project_id", "desc")
+      .orderBy((eb) => toStartOfMinute(eb.ref("e.start_time")), "desc")
+      .orderBy("e.start_time", "desc")
+      .$call(
+        limitBy({
+          count: 1,
+          columns: (eb) => [eb.ref("e.span_id"), eb.ref("e.project_id")],
+        }),
+      )
+      .limit(rowLimit)
+  );
+}
 
 /**
  * The score filters as predicate conditions, observation scores before trace
