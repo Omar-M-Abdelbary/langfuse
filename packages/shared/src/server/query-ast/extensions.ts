@@ -1042,15 +1042,16 @@ export function interval(
 
 /**
  * `value - step`: the time `step` earlier, as ClickHouse computes it
- * (`{p:DateTime64(3)} - toIntervalHour(1)`). Chain calls for several steps.
+ * (`{p:DateTime64(3)} - toIntervalHour(1)`); a JS `Date` is bound. Chain
+ * calls for several steps.
  */
 export function minusInterval(
-  value: Expression<Date>,
+  value: Expression<Date> | Date,
   step: Expression<IntervalValue>,
 ): ChExpression<Date> {
   return new ExpressionWrapper(
     BinaryOperationNode.create(
-      toNode(value),
+      toNode(dateArg(value)),
       OperatorNode.create("-"),
       toNode(step),
     ),
