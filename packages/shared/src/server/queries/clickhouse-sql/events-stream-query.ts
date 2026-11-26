@@ -1,11 +1,6 @@
 import type { Expression, ExpressionBuilder, QueryCreator } from "kysely";
 
-import { InvalidRequestError } from "../../../errors/InvalidRequestError";
-import {
-  hasValidTracingSearchTypes,
-  TRACING_SEARCH_TYPE_REQUIRED_MESSAGE,
-  type TracingSearchType,
-} from "../../../interfaces/search";
+import type { TracingSearchType } from "../../../interfaces/search";
 import {
   conditionFromFilter,
   fromFilterState,
@@ -45,6 +40,7 @@ import { eventsRowFieldSelects } from "../../repositories/events-selects";
 import { eventsTableUiColumnDefinitions } from "../../tableMappings/mapEventsTable";
 import type { EventsQueryBuilder } from "./event-query-builder";
 import {
+  assertEventsRowSelectionLowerable,
   buildEventsObservationRowSelection,
   type EventsObservationFilterGroups,
   groupEventsObservationFilters,
@@ -157,7 +153,7 @@ export const buildEventsBlobExportStreamQuery = ({
   const filterGroups = groupEventsObservationFilters(
     streamFilterConditions(filter, cutoffCreatedAt),
   );
-  assertLowerable(filterGroups, searchQuery, searchType);
+  assertEventsRowSelectionLowerable(filterGroups, searchQuery, searchType);
   const { predicate, search } = fromFilterState({
     filter: filterGroups.events,
     searchQuery,
@@ -226,25 +222,6 @@ export const buildEventsBlobExportStreamQuery = ({
   const { sql, params } = compileClickhouseQuery(query, projectId);
   return { query: sql, params, startTimeFrom };
 };
-
-/**
- * Throws `InvalidRequestError` for a comment filter (callers resolve those
- * to event IDs first) and for a search without a search type.
- */
-function assertLowerable(
-  filterGroups: EventsObservationFilterGroups,
-  searchQuery: string | undefined,
-  searchType: TracingSearchType[] | undefined,
-): void {
-  if (filterGroups.comments.length > 0) {
-    throw new InvalidRequestError(
-      "Event comment filters must be resolved before building the ClickHouse row selection.",
-    );
-  }
-  if (!hasValidTracingSearchTypes({ searchQuery, searchType })) {
-    throw new InvalidRequestError(TRACING_SEARCH_TYPE_REQUIRED_MESSAGE);
-  }
-}
 
 /**
  * The score filters as predicate conditions, observation scores before trace

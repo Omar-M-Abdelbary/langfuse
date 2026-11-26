@@ -214,6 +214,26 @@ const classifyFilter = (filter: FilterCondition): EventFilterGroup => {
   return "events";
 };
 
+/**
+ * Throws `InvalidRequestError` for a comment filter (callers resolve those
+ * to event IDs first) and for a search without a search type; every events
+ * row selection runs it before compiling the filter groups.
+ */
+export const assertEventsRowSelectionLowerable = (
+  filterGroups: EventsObservationFilterGroups,
+  searchQuery: string | undefined,
+  searchType: TracingSearchType[] | undefined,
+): void => {
+  if (filterGroups.comments.length > 0) {
+    throw new InvalidRequestError(
+      "Event comment filters must be resolved before building the ClickHouse row selection.",
+    );
+  }
+  if (!hasValidTracingSearchTypes({ searchQuery, searchType })) {
+    throw new InvalidRequestError(TRACING_SEARCH_TYPE_REQUIRED_MESSAGE);
+  }
+};
+
 export const groupEventsObservationFilters = (
   filter: FilterCondition[] | null,
 ): EventsObservationFilterGroups => {
@@ -424,15 +444,7 @@ export const buildEventsObservationRowSelection = ({
   rowConditions: EventsRowConditions;
 } => {
   const filterGroups = groupEventsObservationFilters(filter);
-
-  if (filterGroups.comments.length > 0) {
-    throw new InvalidRequestError(
-      "Event comment filters must be resolved before building the ClickHouse row selection.",
-    );
-  }
-  if (!hasValidTracingSearchTypes({ searchQuery, searchType })) {
-    throw new InvalidRequestError(TRACING_SEARCH_TYPE_REQUIRED_MESSAGE);
-  }
+  assertEventsRowSelectionLowerable(filterGroups, searchQuery, searchType);
 
   const rowConditions = compileEventsRowConditions({
     projectId,
