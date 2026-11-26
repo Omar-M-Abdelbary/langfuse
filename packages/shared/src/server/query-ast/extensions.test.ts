@@ -31,6 +31,7 @@ import { EventsTableRoutingPlugin } from "./eventsRouting";
 import {
   arrayDistinct,
   arrayExists,
+  arrayFilter,
   arrayJoinElements,
   arrayLength,
   arrayMap,
@@ -489,6 +490,21 @@ describe("arrayExists", () => {
 
     expect(renderClickhouseExpression(nested)).toBe(
       "arrayExists(x -> arrayExists(x1 -> x1 = x, e.tags), e.metadata_names)",
+    );
+  });
+});
+
+describe("arrayFilter", () => {
+  it("names nested lambda parameters apart so the inner one does not shadow", () => {
+    const eb = expressionBuilder<{ e: ClickHouseDatabase["events"] }, "e">();
+    const nested = arrayFilter<string>(
+      (name) =>
+        arrayExists<string>((tag) => eb(tag, "=", name), eb.ref("e.tags")),
+      eb.ref("e.metadata_names"),
+    );
+
+    expect(renderClickhouseExpression(nested)).toBe(
+      "arrayFilter(x -> arrayExists(x1 -> x1 = x, e.tags), e.metadata_names)",
     );
   });
 });
