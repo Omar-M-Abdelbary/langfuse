@@ -151,10 +151,9 @@ function scoreFieldOf(condition: PredicateCondition): {
       `'${condition.field.id}' is not a score field of the events source.`,
     );
   }
-  // `condition.type` must equal the field's type: the source also accepts
-  // `stringOptions` on categorical fields, which `lowerOn` cannot lower.
+  // `isScoreCondition` also rejects `stringOptions`, which the source accepts
+  // on categorical fields but `lowerOn` cannot lower.
   if (
-    condition.type !== field.type ||
     !isScoreCondition(condition) ||
     !field.operators[condition.type]?.includes(condition.op)
   ) {
