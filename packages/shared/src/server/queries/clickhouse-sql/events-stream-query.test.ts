@@ -185,6 +185,12 @@ describe("buildEventsBlobExportStreamQuery", () => {
     ).toEqual(build([nativeFilter]));
   });
 
+  it("reads a filter on the legacy scores column as one on scores_avg", () => {
+    expect(build([{ ...scoreFilter, column: "scores" }])).toEqual(
+      build([scoreFilter]),
+    );
+  });
+
   // Each relation that reads a tenant table carries its own project
   // condition: `e`, and `scores` inside each score aggregate.
   it("scopes events and the scores of both score aggregates to the project", () => {
