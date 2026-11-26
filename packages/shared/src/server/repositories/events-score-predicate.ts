@@ -115,6 +115,31 @@ export const lowerEventsScoreCondition = (
   eb: ScoreAggregatesExpressionBuilder,
   condition: PredicateCondition,
 ): Condition => {
+  const { relations, scoreCondition } = scoreFieldOf(condition);
+  if (relations.length === 1) {
+    return lowerOn(eb, relations[0], scoreCondition);
+  }
+  const exclusion =
+    (scoreCondition.type === "categoryOptions" &&
+      scoreCondition.op === "none of") ||
+    (scoreCondition.type === "booleanObject" && scoreCondition.op === "<>");
+  const levels = relations.map((relation) =>
+    ops.parens(lowerOn(eb, relation, scoreCondition)),
+  );
+  return exclusion ? ops.and(levels) : ops.or(levels);
+};
+
+/**
+ * The score aggregates `condition` reads, and `condition` narrowed to a
+ * {@link ScoreCondition}. Throws `QueryCompileError` for a field that is not
+ * a score field (a caller bug: callers pass score filters only), and
+ * `InvalidRequestError` for a condition type or operator the field does not
+ * take (a user filter, e.g. `null` or `stringOptions` on `score_categories`).
+ */
+function scoreFieldOf(condition: PredicateCondition): {
+  relations: ReadonlyArray<"s" | "ts">;
+  scoreCondition: ScoreCondition;
+} {
   const field = resolvePredicateSourceField(
     eventsPredicateSource,
     condition.field.id,
@@ -137,15 +162,8 @@ export const lowerEventsScoreCondition = (
       `Invalid filter '${condition.type}' '${condition.op}' for column '${condition.field.id}'. Expected filter type '${field.type}'.`,
     );
   }
-  if (relations.length === 1) return lowerOn(eb, relations[0], condition);
-  const exclusion =
-    (condition.type === "categoryOptions" && condition.op === "none of") ||
-    (condition.type === "booleanObject" && condition.op === "<>");
-  const levels = relations.map((relation) =>
-    ops.parens(lowerOn(eb, relation, condition)),
-  );
-  return exclusion ? ops.and(levels) : ops.or(levels);
-};
+  return { relations, scoreCondition: condition };
+}
 
 /** `condition` on the score aggregate `relation`. */
 function lowerOn(
