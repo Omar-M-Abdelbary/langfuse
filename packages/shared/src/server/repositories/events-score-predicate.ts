@@ -79,17 +79,18 @@ const isScoreCondition = (
   condition.type === "categoryOptions" ||
   condition.type === "booleanObject";
 
-/** Where a score field reads, by events source field id. */
-const SCORE_FIELDS: Record<
-  string,
-  { type: ScoreConditionType; levelAgnostic: boolean }
-> = {
-  scores_avg: { type: "numberObject", levelAgnostic: true },
-  score_categories: { type: "categoryOptions", levelAgnostic: true },
-  score_booleans: { type: "booleanObject", levelAgnostic: true },
-  trace_scores_avg: { type: "numberObject", levelAgnostic: false },
-  trace_score_categories: { type: "categoryOptions", levelAgnostic: false },
-  trace_score_booleans: { type: "booleanObject", levelAgnostic: false },
+/**
+ * The score aggregates a score field reads, by events source field id: both
+ * levels for the observation-score fields, `ts` for the `trace_` fields.
+ * Condition types and operators are checked against the resolved source field.
+ */
+const SCORE_FIELD_RELATIONS: Record<string, ReadonlyArray<"s" | "ts">> = {
+  scores_avg: ["s", "ts"],
+  score_categories: ["s", "ts"],
+  score_booleans: ["s", "ts"],
+  trace_scores_avg: ["ts"],
+  trace_score_categories: ["ts"],
+  trace_score_booleans: ["ts"],
 };
 
 const NUMBER_BIND_TYPE = "Decimal128(12)";
@@ -114,29 +115,35 @@ export const lowerEventsScoreCondition = (
   eb: ScoreAggregatesExpressionBuilder,
   condition: PredicateCondition,
 ): Condition => {
-  const fieldId = resolvePredicateSourceField(
+  const field = resolvePredicateSourceField(
     eventsPredicateSource,
     condition.field.id,
-  )?.id;
-  const field = fieldId === undefined ? undefined : SCORE_FIELDS[fieldId];
-  if (field === undefined) {
+  );
+  const relations =
+    field === undefined ? undefined : SCORE_FIELD_RELATIONS[field.id];
+  if (field === undefined || relations === undefined) {
     throw new QueryCompileError(
       `'${condition.field.id}' is not a score field of the events source.`,
     );
   }
-  if (condition.type !== field.type || !isScoreCondition(condition)) {
+  // `condition.type` must equal the field's type: the source also accepts
+  // `stringOptions` on categorical fields, which `lowerOn` cannot lower.
+  if (
+    condition.type !== field.type ||
+    !isScoreCondition(condition) ||
+    !field.operators[condition.type]?.includes(condition.op)
+  ) {
     throw new InvalidRequestError(
-      `Invalid filter type '${condition.type}' for column '${condition.field.id}'. Expected filter type '${field.type}'.`,
+      `Invalid filter '${condition.type}' '${condition.op}' for column '${condition.field.id}'. Expected filter type '${field.type}'.`,
     );
   }
-  if (!field.levelAgnostic) return lowerOn(eb, "ts", condition);
+  if (relations.length === 1) return lowerOn(eb, relations[0], condition);
   const exclusion =
     (condition.type === "categoryOptions" && condition.op === "none of") ||
     (condition.type === "booleanObject" && condition.op === "<>");
-  const levels = [
-    ops.parens(lowerOn(eb, "s", condition)),
-    ops.parens(lowerOn(eb, "ts", condition)),
-  ];
+  const levels = relations.map((relation) =>
+    ops.parens(lowerOn(eb, relation, condition)),
+  );
   return exclusion ? ops.and(levels) : ops.or(levels);
 };
 
