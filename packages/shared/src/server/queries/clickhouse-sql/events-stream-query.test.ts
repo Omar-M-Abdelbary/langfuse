@@ -246,6 +246,19 @@ describe("buildEventsBlobExportStreamQuery", () => {
   ])("rejects a score filter of %s", (_name, filter) => {
     expect(() => build([filter])).toThrow(InvalidRequestError);
   });
+
+  it("rejects an unresolved comment filter", () => {
+    expect(() =>
+      build([
+        {
+          column: "commentContent",
+          operator: "contains",
+          value: "comment-needle",
+          type: "string",
+        },
+      ]),
+    ).toThrow(InvalidRequestError);
+  });
 });
 
 describe("buildEventsObservationRowSelection", () => {
